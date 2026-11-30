@@ -347,7 +347,9 @@ jobs:
           process.exit(same ? 0 : 2);
           JS
           head -c 60000 /dev/urandom | base64 > /tmp/ztcheck/rt.txt
-          node /tmp/ztcheck/rt.mjs
+          # From the script's own directory: readFileSync('rt.txt') resolves
+          # against the working directory, not against the module.
+          ( cd /tmp/ztcheck && node rt.mjs )
 
       - uses: actions/upload-artifact@v4
         with:
