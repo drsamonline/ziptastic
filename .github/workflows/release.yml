@@ -278,11 +278,15 @@ jobs:
           set -euo pipefail
           source emsdk/emsdk_env.sh
 
-          cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          # emcmake, not cmake: without the toolchain file CMake configures a
+          # native build, quietly reports CHCE_WASM_THREADS as unused, and the
+          # ziptastic_wasm target does not exist. That is what the first run of
+          # this job did.
+          emcmake cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCHCE_WASM_THREADS=OFF
           cmake --build build-wasm --target ziptastic_wasm
 
-          cmake -S . -B build-wasm-mt -G Ninja -DCMAKE_BUILD_TYPE=Release \
+          emcmake cmake -S . -B build-wasm-mt -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS="-pthread" -DCMAKE_CXX_FLAGS="-pthread" \
             -DCHCE_WASM_THREADS=ON
           cmake --build build-wasm-mt --target ziptastic_wasm
