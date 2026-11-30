@@ -157,12 +157,12 @@ below is what keeps that true.
 
 smlz — the browser archive tool — carries no binary decoders. When it meets a file it
 cannot read it names the member that can and links there. Two of those routes end in
-ziptastic:
+a2z:
 
 | smlz says | means |
 |---|---|
 | `.dr` → "ziptastic decodes it" | the engine's own format; this binary decodes it, and a2z decodes it in a browser |
-| "7-Zip / XZ / Zstandard / bzip2 / LZ4 are not SMLZ's to read" | they are **not** ziptastic's either: ziptastic compresses to `.dr` and decompresses `.dr`, and nothing else. The upstream programs read those, and `kosh` inspects them |
+| "7-Zip / XZ / Zstandard / bzip2 / LZ4 are not SMLZ's to read" | they are **not** a2z's either: ziptastic compresses to `.dr` and decompresses `.dr`, and nothing else. The upstream programs read those, and `kosh` inspects them |
 
 The canonical page for these boundaries is `compfactory/docs/FLEET.md`.
 
