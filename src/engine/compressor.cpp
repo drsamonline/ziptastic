@@ -379,10 +379,15 @@ Err encode_native(std::span<const uint8_t> input, const CompressOptions& opt,
       }
     };
 
+#ifdef CHCE_WASM_SERIAL
+    (void)nt;
+    worker();
+#else
     std::vector<std::thread> pool;
     pool.reserve(nt);
     for (unsigned i = 0; i < nt; ++i) pool.emplace_back(worker);
     for (auto& t : pool) t.join();
+#endif
     for (uint64_t t : tokens_by_block) stats.tokens += t;
 
     for (size_t b = 0; b < nblocks; ++b) {

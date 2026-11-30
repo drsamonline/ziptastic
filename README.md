@@ -58,6 +58,10 @@ Linux and Windows. macOS is not supported. The long form — vendor-by-vendor bu
 toolchain, and the depfile trap that costs a debugging session if you hit it — is in
 **[`docs/BUILD.md`](docs/BUILD.md)**.
 
+The engine also builds to WebAssembly: `./scripts/build-wasm.sh` gives a module with a
+`zt_compress` / `zt_decompress` C ABI, same format, byte-exact round trip. Single-threaded by
+default so it runs on any static host. **[`docs/WASM.md`](docs/WASM.md)**.
+
 ## What is inside
 
 Format **v8**. Per block, nine encoders compete and the smallest wins: RAW, rANS (static and

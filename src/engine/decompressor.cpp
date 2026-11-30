@@ -299,10 +299,17 @@ Err decompress(std::span<const uint8_t> in, std::vector<uint8_t>& out,
     unsigned nt = std::thread::hardware_concurrency();
     if (nt == 0) nt = 1;
     if (nt > blks.size()) nt = static_cast<unsigned>(blks.size());
+#ifdef CHCE_WASM_SERIAL
+    // A wasm build without pthreads cannot spawn: run the same worker inline. It
+    // pulls blocks off the shared atomic counter, so one call covers them all.
+    (void)nt;
+    worker();
+#else
     std::vector<std::thread> pool;
     pool.reserve(nt);
     for (unsigned i = 0; i < nt; ++i) pool.emplace_back(worker);
     for (auto& t : pool) t.join();
+#endif
 
     dst.reserve(static_cast<size_t>(total));
     for (size_t i = 0; i < blks.size(); ++i) {
@@ -656,6 +663,14 @@ Err decode_blocks_parallel(std::span<const uint8_t> in, const StreamIndex& index
   std::vector<Err> errors(threads, Err::Ok);
   std::vector<uint64_t> bad(threads, kNoBlock);
   {
+#ifdef CHCE_WASM_SERIAL
+    for (unsigned t = 0; t < threads; ++t) {
+      const uint64_t lo = count * t / threads;
+      const uint64_t hi = count * (t + 1) / threads;
+      if (lo >= hi) continue;
+      errors[t] = decode_range(in, index, lo, hi - 1, parts[t], &bad[t]);
+    }
+#else
     std::vector<std::thread> pool;
     pool.reserve(threads);
     for (unsigned t = 0; t < threads; ++t) {
@@ -667,6 +682,7 @@ Err decode_blocks_parallel(std::span<const uint8_t> in, const StreamIndex& index
       });
     }
     for (std::thread& th : pool) th.join();
+#endif
   }
 
   for (unsigned t = 0; t < threads; ++t) {

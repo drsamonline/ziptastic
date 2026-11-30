@@ -9,6 +9,35 @@ short version: what changed, and what it cost.
 
 ---
 
+## 1.5.0 — 2026-11-30
+
+### Added
+
+- **A WebAssembly build.** The engine compiles to `wasm32` with Emscripten and exposes a C ABI
+  (`zt_compress` / `zt_decompress`) over buffers, so a browser or Node host owns the I/O and the
+  engine stays a pure function of its input. Round-trips are byte-identical: 93,232 bytes of
+  markdown to 27,516 (29.5%) and back; a ZIP of three markdown files to 73.2% at `-9`, where
+  level 0 leaves it at 100.2% — the Layer 0 precompressor unpacks the DEFLATE streams inside the
+  container in wasm, which is the part worth having. Streams begin `43 48 43 45 08`, so a native
+  binary reads what the browser writes.
+  **Two flavours.** The default is single-threaded: every thread site runs its worker inline, so
+  it needs no `SharedArrayBuffer` and loads on a host that cannot set headers (GitHub Pages).
+  `-DCHCE_WASM_THREADS=ON` gives the pthread build, which is faster and needs COOP/COEP. Both
+  produce identical bytes.
+  **What it cost.** Four thread sites needed a `CHCE_WASM_SERIAL` path, inert in native builds;
+  preflate's `support/task_pool.h` needed the same, plus `std::result_of` → `std::invoke_result_t`
+  because current libc++ has removed the former. The CLI and the plugin loader do not port and
+  are not built: one is a filesystem program, the other is `dlopen`. It is **2–5× slower than
+  the native binary**, and the serial build caps at 2 GB. Full notes: [`docs/WASM.md`](docs/WASM.md).
+
+### Not a claim
+
+- The wasm module has been exercised on text, SVG and deflate containers. It has not been run
+  against the full corpus in `docs/TEST_CORPUS.md`, and the wasm build does not run `ctest` —
+  the suite is a native build. That is the honest scope of the evidence behind the numbers above.
+
+---
+
 ## 1.4.5 — 2026-11-18
 
 ### Added

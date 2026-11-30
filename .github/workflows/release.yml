@@ -238,3 +238,130 @@ jobs:
             echo "::error::no release for $tag — the Linux job creates it, so this job must not race it"
             exit 1
           fi
+
+  wasm:
+    # The engine also ships as a WebAssembly module. It is not a second encoder:
+    # it is chce_core with a C ABI, so the numbers it produces are the numbers the
+    # native binary produces — which is the only reason shipping it is honest.
+    #
+    # Both flavours are packaged. The serial one is the default because it needs no
+    # SharedArrayBuffer, and a host that cannot set COOP/COEP (GitHub Pages) can only
+    # run that one; the pthread build is there for hosts that can.
+    needs: build-and-publish
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Read the version out of CMakeLists
+        id: v
+        run: |
+          version="$(sed -n 's/^  VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
+          test -n "$version" || { echo "::error::no VERSION line in CMakeLists.txt"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "building $version for wasm"
+
+      - name: Install Emscripten
+        # The SDK is 1.5 GB and is not something the C++ build should fetch by
+        # surprise, which is why it lives in the workflow and not in CMake.
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git
+          ( cd emsdk && ./emsdk install latest && ./emsdk activate latest )
+          source emsdk/emsdk_env.sh
+          emcc --version | head -1
+
+      - name: Build both flavours
+        run: |
+          set -euo pipefail
+          source emsdk/emsdk_env.sh
+
+          cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCHCE_WASM_THREADS=OFF
+          cmake --build build-wasm --target ziptastic_wasm
+
+          cmake -S . -B build-wasm-mt -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-pthread" -DCMAKE_CXX_FLAGS="-pthread" \
+            -DCHCE_WASM_THREADS=ON
+          cmake --build build-wasm-mt --target ziptastic_wasm
+
+          ls -l build-wasm/wasm build-wasm-mt/wasm
+
+      - name: Package
+        id: pkg
+        run: |
+          set -euo pipefail
+          version="${{ steps.v.outputs.version }}"
+          name="ziptastic-${version}-wasm"
+          mkdir -p "$name"
+          # The .js files keep their names: emscripten's pthread worker resolves the
+          # main script by filename, so renaming to .mjs breaks the threaded build.
+          # package.json makes Node treat them as ES modules.
+          cp build-wasm/wasm/ziptastic.wasm     "$name/"
+          cp build-wasm/wasm/ziptastic.js       "$name/"
+          cp build-wasm-mt/wasm/ziptastic.wasm  "$name/ziptastic-mt.wasm"
+          cp build-wasm-mt/wasm/ziptastic.js    "$name/ziptastic-mt.js"
+          cp wasm/demo.html wasm/ziptastic-cli.mjs wasm/package.json "$name/"
+          cp docs/WASM.md "$name/README.md"
+          zip -r "$name.zip" "$name" >/dev/null
+          sha256sum "$name.zip" > SHA256SUMS-wasm
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          cat SHA256SUMS-wasm
+
+      - name: The module must actually round-trip before it is published
+        # A release asset is the one artefact nobody rebuilds. Compressing and
+        # restoring through the wasm build is the only check here that means
+        # anything — a module that loads but corrupts a byte is worse than none.
+        #
+        # Run from a directory carrying package.json {"type": "module"}: without
+        # it Node reads the emitted .js as CommonJS and refuses the ESM export.
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ztcheck
+          cp build-wasm/wasm/ziptastic.js build-wasm/wasm/ziptastic.wasm /tmp/ztcheck/
+          cp wasm/package.json /tmp/ztcheck/
+          cat > /tmp/ztcheck/rt.mjs <<'JS'
+          import { readFileSync } from 'node:fs';
+          import createZiptastic from './ziptastic.js';
+          const M = await createZiptastic();
+          const input = new Uint8Array(readFileSync('rt.txt'));
+          const p = M._malloc(input.length);
+          M.HEAPU8.set(input, p);
+          if (M._zt_compress(p, input.length, 1) !== 0) { console.error('compress failed'); process.exit(1); }
+          const cPtr = M._zt_out_ptr(), cLen = M._zt_out_len();
+          const packed = new Uint8Array(M.HEAPU8.subarray(cPtr, cPtr + cLen));
+          const q = M._malloc(cLen);
+          M.HEAPU8.set(packed, q);
+          if (M._zt_decompress(q, cLen) !== 0) { console.error('decompress failed'); process.exit(1); }
+          const oPtr = M._zt_out_ptr(), oLen = M._zt_out_len();
+          const back = M.HEAPU8.subarray(oPtr, oPtr + oLen);
+          let same = oLen === input.length;
+          if (same) for (let i = 0; i < oLen; i++) if (back[i] !== input[i]) { same = false; break; }
+          console.log(`engine ${M.UTF8ToString(M._zt_version())}: ${input.length} -> ${cLen} bytes, identical: ${same}`);
+          process.exit(same ? 0 : 2);
+          JS
+          head -c 60000 /dev/urandom | base64 > /tmp/ztcheck/rt.txt
+          node /tmp/ztcheck/rt.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ziptastic-wasm
+          path: |
+            ziptastic-*-wasm.zip
+            SHA256SUMS-wasm
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${{ steps.pkg.outputs.name }}.zip" SHA256SUMS-wasm --clobber
+          else
+            echo "::error::no release for $tag — the Linux job creates it, so this job must not race it"
+            exit 1
+          fi

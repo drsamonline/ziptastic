@@ -18,6 +18,7 @@
 #include <condition_variable>
 #include <functional>
 #include <future>
+#include <type_traits>
 #include <memory>
 #include <mutex>
 #include <queue>
@@ -31,10 +32,16 @@ public:
 
   template<class F, class... Args>
   auto addTask(F&& f, Args&&... args)
-    -> std::future<typename std::result_of<F(Args...)>::type> {
-    using R = typename std::result_of<F(Args...)>::type;
+    -> std::future<typename std::invoke_result_t<F, Args...>> {
+    using R = typename std::invoke_result_t<F, Args...>;
     auto task = std::make_shared<std::packaged_task<R()>>(
       std::bind(std::forward<F>(f), std::forward<Args>(args)...));
+#ifdef CHCE_WASM_SERIAL
+    // No pthreads in this build: run the task now and hand back a ready future.
+    std::future<R> result = task->get_future();
+    (*task)();
+    return result;
+#else
 
     if (_state == INIT) {
       _init();
@@ -46,6 +53,7 @@ public:
     }
     _condition.notify_one();
     return res;
+#endif
   }
 
   size_t extraThreadCount() const {

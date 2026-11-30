@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(ziptastic
-  VERSION 1.4.5
+  VERSION 1.5.0
   DESCRIPTION "CHCE — Chimera Hybrid Compression Engine"
   LANGUAGES C CXX)
 
@@ -339,6 +339,64 @@ if(CHCE_WERROR)
   else()
     target_compile_options(chce_core PRIVATE -Werror)
   endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# WebAssembly
+#
+# The engine is a pure function of its input; only the CLI touches the
+# filesystem. Under Emscripten the CLI and the suite are not built at all — the
+# output is a module exposing src/wasm_api.cpp's C ABI. See docs/WASM.md.
+#
+# Two flavours, and the difference is threads:
+#
+#   default            CHCE_WASM_SERIAL. Every thread site runs its worker
+#                      inline. Loads on any static host: no SharedArrayBuffer,
+#                      no cross-origin isolation, no COOP/COEP headers.
+#   -DCHCE_WASM_THREADS pthreads. Faster decode, and the page must be served
+#                      with COOP: same-origin and COEP: require-corp.
+#
+# Both produce the same bytes; the serial build is the default because a page on
+# a host that cannot set headers (GitHub Pages) can only run that one.
+# ---------------------------------------------------------------------------
+if(EMSCRIPTEN)
+  option(CHCE_WASM_THREADS "Build the pthread flavour of the wasm module" OFF)
+
+  if(NOT CHCE_WASM_THREADS)
+    # The define has to reach the two targets whose sources contain a thread
+    # site: the engine, and preflate's task pool.
+    target_compile_definitions(chce_core PRIVATE CHCE_WASM_SERIAL)
+    target_compile_definitions(preflate_vendor PRIVATE CHCE_WASM_SERIAL)
+    target_compile_definitions(preflate_shim PRIVATE CHCE_WASM_SERIAL)
+  endif()
+
+  add_executable(ziptastic_wasm src/wasm_api.cpp)
+  target_link_libraries(ziptastic_wasm PRIVATE chce_core)
+  target_compile_definitions(ziptastic_wasm PRIVATE CHCE_VERSION="${PROJECT_VERSION}")
+
+  set_target_properties(ziptastic_wasm PROPERTIES
+    OUTPUT_NAME "ziptastic"
+    SUFFIX ".js"
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/wasm)
+
+  target_link_options(ziptastic_wasm PRIVATE
+    -sMODULARIZE=1
+    -sEXPORT_ES6=1
+    -sEXPORT_NAME=createZiptastic
+    -sEXPORTED_FUNCTIONS=_malloc,_free
+    -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPU8,HEAPU32,UTF8ToString
+    -sALLOW_MEMORY_GROWTH=1
+    -sSTACK_SIZE=8mb
+    -sENVIRONMENT=web,worker,node)
+
+  if(CHCE_WASM_THREADS)
+    target_link_options(ziptastic_wasm PRIVATE
+      -pthread -sMAXIMUM_MEMORY=4gb -sINITIAL_MEMORY=64mb -sPTHREAD_POOL_SIZE=1)
+  else()
+    target_link_options(ziptastic_wasm PRIVATE -sMAXIMUM_MEMORY=2gb -sINITIAL_MEMORY=32mb)
+  endif()
+
+  return()
 endif()
 
 # ---------------------------------------------------------------------------

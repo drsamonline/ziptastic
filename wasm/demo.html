@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ziptastic in WebAssembly</title>
+<style>
+  :root { --ink:#14161a; --muted:#5d6470; --line:#e3e6ea; --ok:#0a7d3f; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         color:var(--ink); background:#fbfbfc; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 72px; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing:-.01em; }
+  p.lede { color:var(--muted); margin: 0 0 28px; }
+  #drop { border:1.5px dashed #c9cfd6; border-radius:12px; padding:44px 20px; text-align:center;
+          background:#fff; cursor:pointer; transition:border-color .15s, background .15s; }
+  #drop.hot { border-color:#14161a; background:#f4f6f8; }
+  #drop strong { display:block; margin-bottom:4px; }
+  #drop span { color:var(--muted); font-size:14px; }
+  table { width:100%; border-collapse:collapse; margin-top:26px; font-size:15px; }
+  td, th { text-align:left; padding:8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { width:38%; color:var(--muted); font-weight:500; }
+  .ok { color:var(--ok); font-weight:600; }
+  .bad { color:var(--bad); font-weight:600; }
+  progress { width:100%; height:6px; margin-top:18px; }
+  footer { margin-top:34px; color:var(--muted); font-size:13px; }
+  code { background:#eef1f4; padding:1px 5px; border-radius:4px; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ziptastic, compiled to WebAssembly</h1>
+  <p class="lede">Drop a file. It is compressed and decompressed entirely in this tab — no upload,
+  no server, no network. The decode verifies every block's SHA-256, and the page compares the
+  result with your original byte for byte.</p>
+
+  <div id="drop" role="button" tabindex="0">
+    <strong>Choose a file or drop it here</strong>
+    <span>stays on your device</span>
+  </div>
+  <input id="file" type="file" hidden>
+  <progress id="bar" value="0" max="1" hidden></progress>
+
+  <table id="out" hidden>
+    <tr><th>File</th><td id="r-name"></td></tr>
+    <tr><th>Original</th><td id="r-in"></td></tr>
+    <tr><th>Compressed</th><td id="r-out"></td></tr>
+    <tr><th>Ratio</th><td id="r-ratio"></td></tr>
+    <tr><th>Compress time</th><td id="r-ct"></td></tr>
+    <tr><th>Decompress time</th><td id="r-dt"></td></tr>
+    <tr><th>Round-trip</th><td id="r-verify"></td></tr>
+  </table>
+
+  <footer>Engine: CHCE format v8. Module: <code>ziptastic.wasm</code> (single-threaded build —
+  runs on any static host, no special headers).</footer>
+</main>
+
+<script type="module">
+import createZiptastic from './ziptastic.js';
+
+const drop = document.getElementById('drop');
+const picker = document.getElementById('file');
+const bar = document.getElementById('bar');
+const $ = (id) => document.getElementById(id);
+
+let M = null;
+const ready = createZiptastic().then((m) => { M = m; });
+
+drop.addEventListener('click', () => picker.click());
+drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') picker.click(); });
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => {
+  e.preventDefault(); drop.classList.add('hot');
+}));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => {
+  e.preventDefault(); drop.classList.remove('hot');
+}));
+drop.addEventListener('drop', (e) => run(e.dataTransfer.files[0]));
+picker.addEventListener('change', () => run(picker.files[0]));
+
+const bytes = (n) => n < 1024 ? n + ' B'
+  : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB'
+  : (n / 1048576).toFixed(2) + ' MiB';
+
+async function run(file) {
+  if (!file) return;
+  await ready;
+  const input = new Uint8Array(await file.arrayBuffer());
+
+  const inPtr = M._malloc(Math.max(input.length, 1));
+  M.HEAPU8.set(input, inPtr);
+
+  bar.hidden = false; bar.value = 0.1;
+  await new Promise((r) => setTimeout(r, 30));
+
+  const t0 = performance.now();
+  const rc = M._zt_compress(inPtr, input.length, 1); // level 1 = -9
+  const t1 = performance.now();
+  bar.value = 0.75;
+  await new Promise((r) => setTimeout(r, 10));
+
+  if (rc !== 0) { fail('compress failed, engine code ' + rc); return; }
+  const cPtr = M._zt_out_ptr();
+  const cLen = M._zt_out_len();
+  const compressed = new Uint8Array(M.HEAPU8.subarray(cPtr, cPtr + cLen));
+
+  // Copy out before decompressing: the output buffer is reused.
+  const packedPtr = M._malloc(cLen);
+  M.HEAPU8.set(compressed, packedPtr);
+
+  const t2 = performance.now();
+  const rd = M._zt_decompress(packedPtr, cLen);
+  const t3 = performance.now();
+  bar.value = 1;
+  if (rd !== 0) { fail('decompress failed, engine code ' + rd); return; }
+
+  const oPtr = M._zt_out_ptr();
+  const oLen = M._zt_out_len();
+  let same = oLen === input.length;
+  if (same) {
+    const restored = M.HEAPU8.subarray(oPtr, oPtr + oLen);
+    for (let i = 0; i < oLen; i++) if (restored[i] !== input[i]) { same = false; break; }
+  }
+
+  M._free(inPtr); M._free(packedPtr);
+
+  $('out').hidden = false;
+  $('r-name').textContent = file.name;
+  $('r-in').textContent = bytes(input.length);
+  $('r-out').textContent = bytes(cLen);
+  $('r-ratio').textContent = (100 * cLen / input.length).toFixed(1) + '% of original';
+  $('r-ct').textContent = (t1 - t0).toFixed(0) + ' ms';
+  $('r-dt').textContent = (t3 - t2).toFixed(0) + ' ms';
+  const v = $('r-verify');
+  v.className = same ? 'ok' : 'bad';
+  v.textContent = same ? 'byte-identical' : 'MISMATCH — do not trust this build';
+  bar.hidden = true;
+}
+
+function fail(msg) {
+  $('out').hidden = false;
+  const v = $('r-verify'); v.className = 'bad'; v.textContent = msg;
+  bar.hidden = true;
+}
+</script>
+</body>
+</html>

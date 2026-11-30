@@ -36,7 +36,8 @@ These describe how things are, and are kept up to date.
 [`SELECTOR_PROFILE.md`](SELECTOR_PROFILE.md) ·
 [`SOURCES_REVIEW.md`](SOURCES_REVIEW.md) ·
 [`TEST_CORPUS.md`](TEST_CORPUS.md) ·
-[`TOOL_SURVEY_2026-11-07.md`](TOOL_SURVEY_2026-11-07.md)
+[`TOOL_SURVEY_2026-11-07.md`](TOOL_SURVEY_2026-11-07.md) ·
+[`WASM.md`](WASM.md)
 
 Three of those — `COMPETING_TOOLS`, `SELECTOR_PROFILE`, `TEST_CORPUS` — say "superseded for current
 figures" in their first line. Read that as *the design is current, the numbers are in

@@ -1,6 +1,9 @@
 # build output
 build/
+build-wasm*/
 cmake-build-*/
+dist-wasm/
+.emsdk/
 *.o
 *.a
 *.lib
