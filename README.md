@@ -1,10 +1,15 @@
 # ziptastic
 
+<!-- visual:start -->
+<p align="center">
+  <img src="assets/readme/card.svg" alt="ziptastic — The CHCE native engine — a single binary with the codecs embedded." width="100%">
+</p>
+<!-- visual:end -->
+
 [![Licence](docs/assets/badge-licence.svg)](LICENSE)
 [![Dependencies](docs/assets/badge-deps.svg)](docs/BUILD.md)
 [![Build](docs/assets/badge-build.svg)](docs/BUILD.md)
 [![Live](docs/assets/badge-live.svg)](https://drsamonline.github.io/ziptastic/)
-
 
 ![Screenshot](docs/shot.png)
 **One self-contained binary that compresses a game asset tree 20–36% smaller than `xz -9`, and
