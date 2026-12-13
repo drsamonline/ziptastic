@@ -2,7 +2,7 @@
 
 <!-- visual:start -->
 <p align="center">
-  <img src="assets/readme/card.svg" alt="ziptastic — The CHCE native engine — a single binary with the codecs embedded." width="100%">
+  <img src="assets/readme/card.svg" alt="ziptastic: The CHCE native engine - a single binary with the codecs embedded." width="100%">
 </p>
 <!-- visual:end -->
 
