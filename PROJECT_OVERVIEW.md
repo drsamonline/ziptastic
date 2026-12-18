@@ -79,7 +79,8 @@ Encode: `ziptastic c assets/` → `assets.dr`. Decode: `ziptastic d assets.dr` �
 byte-identical. Inspect without decoding: `a2z`, in a browser, with no upload.
 
 Reverse a chained archive: `heavenzip decompress report.pdf.hzpkg` reads the manifest,
-runs `ziptastic -d` then `preflate --reverse`, and restores `report.pdf` bit-exactly.
+runs the recorded steps in reverse — for `max-deflate`, `xz -d`, then `srep -d` if
+present, then `precomp -r` — and restores `report.pdf` bit-exactly.
 
 **Key insight:** heavenzip never opens a compressor. It just spawns processes. That is
 why it can be GPL-safe even while spawning GPL tools: there is no linking, only process
