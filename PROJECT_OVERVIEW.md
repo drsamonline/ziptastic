@@ -3,9 +3,10 @@
 Chimera Hybrid Compression Engine. The family that compresses, orchestrates and reads
 the `.dr` format.
 
-This document is shared, byte for byte, by every repository in the family. It is the
-architecture, the rules and the boundaries. If a repository's copy differs from this
-one, the copy is wrong.
+This document is the architecture, the rules and the boundaries of the family. HCS,
+ziptastic, heavenzip, a2z and lexora share it byte for byte; kosh, smlz and compfactory
+keep their own overview pages, and `compfactory/docs/FLEET.md` is the canonical page
+for the boundaries between members.
 
 ---
 
@@ -42,12 +43,12 @@ it loses.
 
 | Repo | Role | Language | Licence | Produces |
 |---|---|---|---|---|
-| `HCS` | The vendored source vault | mixed (vendored) | CC0 / MIT | `SOURCES`, `LICENSES/` |
+| `HCS` | The vendored source vault | mixed (vendored) | PolyForm NC 1.0.0 | `SOURCES`, `LICENSES/` |
 | `ziptastic` | The engine — format and codecs | C++20 | MIT | `.dr` archives, the `ziptastic` binary |
 | `heavenzip` | The orchestrator — chains binaries | C++20 | MIT | `.hzpkg` + `.hzpipeline` |
-| `kosh` | The file workbench | — | — | split, squeeze, archive, verify, inspect |
-| `lexora` | The text canonicaliser | Python | — | canonical text, byte-exact recovery |
-| `compfactory` | The rules — workspace sync and build | PowerShell / shell | MIT | a built `workspace/` |
+| `kosh` | The file workbench | — | MIT | split, squeeze, archive, verify, inspect |
+| `lexora` | The text canonicaliser | Python | PolyForm NC 1.0.0 | canonical text, byte-exact recovery |
+| `compfactory` | The rules — workspace sync and build | PowerShell / shell | PolyForm NC 1.0.0 | a built `workspace/` |
 | `smlz` | The browser front door | JavaScript | PolyForm NC 1.0.0 | ZIP and TAR in a tab |
 | `a2z` | The CHCE reader, and the conversion bench | JavaScript | PolyForm NC 1.0.0 | a `.dr` report, and converted files |
 
@@ -55,8 +56,6 @@ it loses.
 
 Where a row says `—`, that repository's own documents are the authority; this table
 records the role, not the internals.
-
-`awesome-compressor` (future) would be a catalogue: CC0, freely forkable.
 
 ---
 
@@ -221,32 +220,25 @@ and non-negotiable.
 
 ### `LICENSE` files (per-repo)
 
-| Repo | License | Rationale |
+| Repo | Licence in use | Why |
 |---|---|---|
-| `HCS` | CC0 / Public Domain, or MIT | HCS is a mirror. You don't claim authorship of code inside `old/`. |
-| `ziptastic` | MIT or Apache-2.0 | Permissive, matches the sources you actually link. |
-| `heavenzip` | MIT | Same. |
-| `compfactory` | MIT | Same. |
-| `smlz` | PolyForm Noncommercial 1.0.0 | The other end-user surface; same reasoning. |
-| `a2z` | **PolyForm Noncommercial 1.0.0** | The same exception — see below. |
+| `HCS` | **PolyForm Noncommercial 1.0.0** | A mirror. Its own licence covers the catalogue and tooling; the code under `old/` keeps its own terms, which the PolyForm terms cannot relicense. |
+| `ziptastic` | **MIT** | Permissive, matching the sources it links. A permissive licence lets the single binary be a drop-in. |
+| `heavenzip` | **MIT** | Same, and it links nothing. |
+| `kosh` | **MIT** | Python front end; MIT keeps it installable next to anything. |
+| `lexora` | **PolyForm Noncommercial 1.0.0** | Owner decision (ADR-0009), superseding an earlier MIT position. Source-available, not OSI-approved; the `Required Notice:` line travels with every distribution. |
+| `compfactory` | **PolyForm Noncommercial 1.0.0** | The workspace holds the fleet documents; its licence is the owner's choice. |
+| `smlz` | **PolyForm Noncommercial 1.0.0** | The browser front door; an end-user product. |
+| `a2z` | **PolyForm Noncommercial 1.0.0** | The browser reader; an end-user product. |
 | `awesome-compressor` (future) | CC0 | A catalog should be freely forkable. |
 
-### Why `smlz` and `a2z` are the exception
+### Why the engine is MIT and some members are Noncommercial
 
-Neither links anything from the family and neither links anything GPL. `a2z`'s libraries
-are MIT (`fflate`, `pdf-lib`, `Tailwind`) and OFL (the two fonts); `smlz` uses the
-platform's `CompressionStream` and the family's own `export-kit`. So the compatibility
-rule that forces MIT on the engines does not apply to them — there is no linking to make
-compatible.
+The engines and the core tools — `ziptastic`, `heavenzip`, `kosh` — are MIT, so a binary can be dropped into anything. `HCS` is a mirror whose own licence covers the catalogue and tooling. `lexora`, `smlz` and `a2z` are end-user *products*: apps a person opens. `compfactory` is the workspace that holds these documents. Those five use PolyForm Noncommercial 1.0.0, an owner decision recorded per repo.
 
-They are the family's end-user *products* rather than build components: pages a person
-opens. Noncommercial licensing is the deliberate choice for that surface, and it
-does not reach back into the engine, the format or the sources, which stay permissive so
-anyone can build on them.
+Neither `a2z` nor `smlz` links anything from the family or anything GPL. `a2z`'s libraries are MIT (`fflate`, `pdf-lib`, `Tailwind`) and OFL (the two fonts); `smlz` uses the platform's `CompressionStream` and the family's own `export-kit`. So the compatibility rule that forces MIT on the engines does not apply to them — there is no linking to make compatible.
 
-The boundary is written down so it cannot drift: **the format and the engines stay
-free; the app that wraps them for end users is noncommercial.** Any change to that
-needs a decision, not a default.
+The boundary is written down so it cannot drift: **the format and the engines stay free; the apps that wrap them for end users are noncommercial.** Any change to that needs a decision, not a default.
 
 Add a `LICENSE` file via GitHub UI (**Add file → Create new file → type
 `LICENSE` → GitHub offers a template picker**), or via CLI. Add a
